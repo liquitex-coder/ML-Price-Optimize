@@ -30,7 +30,15 @@ streamlit run app.py
 ```
 
 `git clone` 直後でも `data/sales.csv`（合成データ）が同梱されているため、**外部接続なし**で
-即座に起動できます（NFR-2）。データを再生成する場合:
+即座に起動できます（NFR-2）。
+
+### データソースの切替（サンプル / 自社データ）
+サイドバー先頭の「データソース」で、**同梱サンプル**と**自社CSVのアップロード**を切り替えられます。
+アップロードを選ぶと、期待フォーマットの**テンプレCSVをダウンロード**でき、必須列（`date, sku,
+product, price, units_sold, unit_cost, base_price, elasticity`）を検証して不足列を明示します。
+価格・原価・弾力性はデータ自身から読むため、**任意のSKU**のデータでそのまま動きます（カタログ非依存）。
+
+データを再生成する場合:
 
 ```bash
 python scripts/generate_data.py --seed 42
