@@ -23,7 +23,6 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
 
@@ -123,7 +122,37 @@ def main() -> None:  # pragma: no cover - exercised by Streamlit at runtime only
     st.title("AI動的プライシング・発注シミュレーター")
     st.caption("AI Dynamic Pricing & Order Simulator — forecast demand, optimise price & order, prove ROI.")
 
-    df = load_sales()
+    # ---- Data source: sample (default) or user upload ----
+    from price_optimize.data_gen import REQUIRED_SALES_COLUMNS, read_sales_csv
+
+    st.sidebar.header("データソース / Data source")
+    source = st.sidebar.radio(
+        "入力データ / Input data",
+        ["サンプルデータ / Sample", "CSVアップロード / Upload CSV"],
+        help="自社の販売実績CSVをアップロードするか、同梱のサンプルで試せます。",
+    )
+    sample_df = load_sales()
+    df = sample_df
+    if source.startswith("CSV"):
+        st.sidebar.download_button(
+            "テンプレCSVを取得 / Download template",
+            sample_df.to_csv(index=False).encode("utf-8"),
+            file_name="sales_template.csv", mime="text/csv",
+            help="この列構成に合わせてアップロードしてください。",
+        )
+        st.sidebar.caption("必須列: " + ", ".join(REQUIRED_SALES_COLUMNS))
+        uploaded = st.sidebar.file_uploader("売上CSV / Sales CSV", type="csv")
+        if uploaded is None:
+            st.info("CSVをアップロードするか、左で『サンプルデータ』を選んでください。"
+                    " / Upload a CSV or pick 'Sample'.")
+            st.stop()
+        try:
+            df = read_sales_csv(uploaded)
+        except ValueError as e:
+            st.error(str(e))
+            st.stop()
+        st.sidebar.success(f"読込 / Loaded: {len(df):,} 行 / {df['sku'].nunique()} SKU")
+
     skus = sorted(df["sku"].unique())
 
     # ---- Sidebar controls (FR-9) ----
@@ -136,12 +165,13 @@ def main() -> None:  # pragma: no cover - exercised by Streamlit at runtime only
     stockout_rate = st.sidebar.slider("許容欠品率 / Allowable stockout rate",
                                       0.01, 0.30, config.COST.default_stockout_rate, step=0.01)
 
-    product = config.product_by_sku(sku)
     prod_hist = df[df["sku"] == sku]
 
     with st.spinner("Training model & optimising..."):
         model = train(df, sku)
-        fc = forecast(model, horizon=horizon, future_price=product.base_price)
+        # Economics come from the data (model.*), so any uploaded SKU works —
+        # no dependency on the bundled product catalog.
+        fc = forecast(model, horizon=horizon, future_price=model.base_price)
         metrics = backtest_metrics(df, sku)
         price_res = optimize_price(sku, base_demand=float(fc["yhat"].mean()),
                                    base_price=model.base_price, unit_cost=model.unit_cost,

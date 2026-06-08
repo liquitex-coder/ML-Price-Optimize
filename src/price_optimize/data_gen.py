@@ -158,3 +158,37 @@ def load_sales(path=config.SALES_CSV) -> pd.DataFrame:
         return write_sales(path)
     df = pd.read_csv(path, parse_dates=["date"])
     return df
+
+
+# --- User-supplied data (UI upload) -----------------------------------------
+# Columns a user-uploaded sales CSV must carry. `promo`, `temp_z`, `temperature`,
+# `weather` and `inventory` are optional (the pipeline fills sensible defaults),
+# so they are intentionally not required. Per-product economics (unit_cost /
+# base_price / elasticity) are read from the data itself, so an uploaded file
+# may use any SKUs — it is not tied to the bundled catalog.
+REQUIRED_SALES_COLUMNS: tuple[str, ...] = (
+    "date", "sku", "product", "price", "units_sold", "unit_cost",
+    "base_price", "elasticity",
+)
+
+
+def validate_sales_df(df: pd.DataFrame) -> list[str]:
+    """Return the required columns missing from ``df`` (empty list = valid)."""
+    return [c for c in REQUIRED_SALES_COLUMNS if c not in df.columns]
+
+
+def read_sales_csv(source) -> pd.DataFrame:
+    """Parse a user-uploaded sales CSV (path or file-like) with date coercion.
+
+    Raises ``ValueError`` listing any missing required columns so the UI can show
+    a precise, actionable message instead of a deep stack trace.
+    """
+    df = pd.read_csv(source)
+    missing = validate_sales_df(df)
+    if missing:
+        raise ValueError(
+            "アップロードされたCSVに必須列がありません / Missing required columns: "
+            + ", ".join(missing)
+        )
+    df["date"] = pd.to_datetime(df["date"], errors="coerce")
+    return df
